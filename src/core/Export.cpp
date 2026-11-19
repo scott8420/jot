@@ -345,13 +345,16 @@ std::vector<NodeId> export_roots(const NodeSource& src, const std::vector<NodeId
 }
 
 std::string export_outline(const NodeSource& src, const NodeId& root,
-                           const std::map<NodeId, std::string>& file_of, std::int64_t now) {
+                           const std::map<NodeId, std::string>& file_of, std::int64_t now,
+                           bool paper) {
     const Node* n = src.find(root);
     if (!n) return {};
     Writer w{src, file_of, now, {}};
-    front_matter(w.out, src, *n);
+    if (!paper) front_matter(w.out, src, *n);
     const std::string title = n->title.empty() ? "Untitled" : n->title;
     w.out += "# " + rewrite_links(title, file_of) + "\n";
+    if (paper)
+        if (const std::string f = export_facts(src, root, now); !f.empty()) w.out += "\n*" + f + "*\n";
     const auto ls = demoted_body(rewrite_links(n->body, file_of), title, 1);
     if (!ls.empty()) {
         w.out += "\n";
@@ -407,28 +410,9 @@ ExportResult export_to(const NodeSource& src, const std::vector<NodeId>& roots,
         return r;
     }
     // Names first, for every root, so a link can point at a file written later.
-    std::map<NodeId, std::string> file_of;
-    std::vector<std::pair<NodeId, std::string>> plan;
-    std::set<std::string> taken;
-    for (const auto& id : roots) {
-        const Node* n = src.find(id);
-        if (!n) continue;
-        const std::size_t k = static_cast<std::size_t>(&id - roots.data());
-        std::string name;
-        if (k < names.size() && !names[k].empty()) {
-            name = names[k];
-            if (name.size() < 3 || lower(name.substr(name.size() - 3)) != ".md") name += ".md";
-            taken.insert(lower(name));
-        } else {
-            std::string base = export_file_name(n->title);
-            base.resize(base.size() - 3);   // the ".md"
-            name = unique_in(dest, base, ".md", taken);
-        }
-        plan.emplace_back(id, name);
-        std::vector<NodeId> all;
-        collect(src, id, all);
-        for (const auto& a : all) file_of[a] = name;
-    }
+    const ExportPlan ep = export_plan(src, roots, dest, ".md", names);
+    const auto& plan = ep.files;
+    const auto& file_of = ep.file_of;
     std::set<std::string> wanted;
     for (const auto& [id, name] : plan) {
         const std::string text = export_outline(src, id, file_of, now);
@@ -460,6 +444,43 @@ ExportResult export_to(const NodeSource& src, const std::vector<NodeId>& roots,
         }
     }
     return r;
+}
+
+ExportPlan export_plan(const NodeSource& src, const std::vector<NodeId>& roots, const std::string& dest,
+                       const std::string& ext, const std::vector<std::string>& names) {
+    ExportPlan ep;
+    std::set<std::string> taken;
+    for (std::size_t k = 0; k < roots.size(); ++k) {
+        const NodeId& id = roots[k];
+        const Node* n = src.find(id);
+        if (!n) continue;
+        std::string name;
+        if (k < names.size() && !names[k].empty()) {
+            name = names[k];
+            if (name.size() < ext.size() || lower(name.substr(name.size() - ext.size())) != ext) name += ext;
+            taken.insert(lower(name));
+        } else {
+            std::string base = export_file_name(n->title);
+            base.resize(base.size() - 3);   // the ".md"
+            name = unique_in(dest, base, ext, taken);
+        }
+        ep.files.emplace_back(id, name);
+        std::vector<NodeId> all;
+        collect(src, id, all);
+        for (const auto& a : all) ep.file_of[a] = name;
+    }
+    return ep;
+}
+
+std::string export_facts(const NodeSource& src, const NodeId& id, std::int64_t now) {
+    const Node* n = src.find(id);
+    if (!n) return {};
+    std::string s = n->task.is_task ? todo_facts(*n, now) : tag_words(n->tags);
+    if (is_project(src, id)) {
+        const std::string p = "project, " + lower(project_state_name(n->task.project));
+        s = s.empty() ? p : p + " \u00b7 " + s;
+    }
+    return s;
 }
 
 std::string export_folder_name(const std::string& parent, const std::string& stem, std::int64_t now) {

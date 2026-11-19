@@ -126,10 +126,14 @@ bool path_inside(const std::string& child, const std::string& parent) {
     std::error_code ec;
     const fs::path c = fs::weakly_canonical(fs::path(child), ec);
     const fs::path p = fs::weakly_canonical(fs::path(parent), ec);
+    // s076: never step `ci` past its end -- a parent with a trailing slash
+    // has an empty last part, and walking both together did exactly that
+    // (an abort under _GLIBCXX_ASSERTIONS, which Fedora builds with).
     auto ci = c.begin();
-    for (auto pi = p.begin(); pi != p.end(); ++pi, ++ci) {
+    for (auto pi = p.begin(); pi != p.end(); ++pi) {
         if (pi->empty()) continue;                         // a trailing slash
         if (ci == c.end() || *ci != *pi) return false;
+        ++ci;
     }
     return true;
 }

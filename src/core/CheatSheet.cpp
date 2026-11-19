@@ -415,12 +415,25 @@ const std::vector<CheatLine>& cheat_sheet() {
         {"Jots folders", "win.backup-restore", "Main menu \u203a Restore from Backup\u2026", "Bring back the folder as it was on a day",
          "Pick the day; it comes back as a new folder beside "
          "this one (\"home (restored 8 Oct 2026).jots\"), and nothing you have now changes."},
-        {"Jots folders", "", "Note menu \u203a Export\u2026", "Export the selected notes as markdown, each one file",
+        {"Jots folders", "win.print", "", "Print the open note",
+         "Its notes and todos come with it, laid out like the PDF. The print dialog's Print to File "
+         "saves a PDF too. Also in the note menu and the main menu."},
+        {"Jots folders", "win.export-pdf", "Note menu \u203a Export \u203a PDF\u2026", "Export the selected notes as PDF, each one file",
+         "The same outline as markdown, on pages: headings, boxes, pictures in place, the note's name "
+         "and page number at the foot. Main menu \u203a Export All \u203a PDF\u2026 does every note."},
+        {"Jots folders", "win.export-text", "Note menu \u203a Export \u203a Text\u2026", "Export the selected notes as plain text",
+         "The outline with its marks gone: the title underlined, boxes as \u2610 / \u2611, bullets as \u2022, "
+         "a picture as [picture: name]. Export All \u203a Text\u2026 does every note."},
+        {"Jots folders", "win.export-odt", "Note menu \u203a Export \u203a ODT (LibreOffice)\u2026",
+         "Export the selected notes as ODT, to open in LibreOffice",
+         "Real headings (its Navigator shows the outline), real lists -- todos as \u2610 / \u2611 lists -- "
+         "and the pictures inside the file. Export All \u203a ODT\u2026 does every note."},
+        {"Jots folders", "", "Note menu \u203a Export \u203a Markdown\u2026", "Export the selected notes as markdown, each one file",
          "One note: name the file (its title to start). Several: pick a folder, each named for its note. "
          "Each top-level note is one file: its facts in front matter, the notes under it "
          "as headings, todos as boxes with their dates on the line. Pictures go too. Also the tree's "
          "right-click."},
-        {"Jots folders", "", "Main menu \u203a Export All\u2026", "Every note out as markdown, into a new folder you name",
+        {"Jots folders", "", "Main menu \u203a Export All \u203a Markdown\u2026", "Every note out as markdown, into a new folder you name",
          "One file per top-level note, an attachments folder beside them, links between notes kept."},
         {"Jots folders", "win.new-jots", "", "Start a new jots folder", ""},
         {"Jots folders", "win.open-jots", "", "Open a jots folder",

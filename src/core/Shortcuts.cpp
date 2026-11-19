@@ -166,6 +166,15 @@ const std::vector<ShortcutSpec>& shortcut_defaults() {
          "Import markdown files as new notes"},
         {"Notes", "win.import-md-folder", {}, "",
          "Import a folder of markdown as notes (Notes menu)"},
+        // s076: GNOME's Print key. Nothing in a text box binds it.
+        {"Notes", "win.print",          {"<Ctrl>p"}, "",
+         "Print the open note (the print dialog also saves a PDF)"},
+        {"Notes", "win.export-pdf",     {}, "",
+         "Export the selected notes as PDF (Note menu \u203a Export)"},
+        {"Notes", "win.export-text",    {}, "",
+         "Export the selected notes as plain text (Note menu \u203a Export)"},     // s077
+        {"Notes", "win.export-odt",     {}, "",
+         "Export the selected notes as ODT, for LibreOffice (Note menu \u203a Export)"},   // s077
         {"Notes", "win.new-child",      {"<Ctrl><Shift>n"}, "",
          "New note under the selected one"},
         // Doc-only: Delete is bound by the TREE, not the application, so it

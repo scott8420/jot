@@ -41,8 +41,28 @@ std::vector<NodeId> export_roots(const NodeSource& src, const std::vector<NodeId
 
 // The text of ONE root's file. `file_of` maps every exported node's id to the
 // file holding it (for the links). `now` decides whether a date needs its year.
+//
+// s076: `paper` is the same outline for a page (PDF, print): no front matter
+// -- a reader is not a parser -- and the root's facts as one italic line
+// under its title instead ("due Fri 9 Oct · ⚑ · #home").
 std::string export_outline(const NodeSource& src, const NodeId& root,
-                           const std::map<NodeId, std::string>& file_of, std::int64_t now);
+                           const std::map<NodeId, std::string>& file_of, std::int64_t now,
+                           bool paper = false);
+
+// s076: the root's facts on one line, "" when it has none -- what a todo line
+// carries after its title, and a note's tags.
+std::string export_facts(const NodeSource& src, const NodeId& id, std::int64_t now);
+
+// s076: the file each root goes to, with `ext` (".md", ".pdf" ...), decided
+// before anything is written: `names[k]` when given (ext added when missing),
+// else the title, "Name 2.pdf" when taken in `dest` or by an earlier root.
+// `file_of` maps every node inside a root to its root's file (for links).
+struct ExportPlan {
+    std::vector<std::pair<NodeId, std::string>> files;
+    std::map<NodeId, std::string> file_of;
+};
+ExportPlan export_plan(const NodeSource& src, const std::vector<NodeId>& roots, const std::string& dest,
+                       const std::string& ext, const std::vector<std::string>& names = {});
 
 // The `attachments/...` names a text refers to ("attachments/a.png" -> "a.png").
 std::vector<std::string> export_attachment_refs(const std::string& text);

@@ -57,6 +57,8 @@
 #include "core/Timeline.hpp"
 #include "core/Glance.hpp"
 #include "core/Export.hpp"   // s071d
+#include "core/Paper.hpp"    // s076
+#include "core/Odt.hpp"      // s077
 #include "core/Graph.hpp"    // s071f
 #include "core/Backup.hpp"   // s075
 #include "core/Repeat.hpp"
@@ -6579,6 +6581,169 @@ int main() {
             }
             check("export: a folder name for Export All, free and dated",
                   core::export_folder_name((tmp / "out").string(), "jot", now).rfind("jot ", 0) == 0);
+            fs::remove_all(tmp, ec);
+        }
+
+        // s076: paper -- the outline as blocks for print and PDF
+        {
+            using K = core::PaperBlock::Kind;
+            core::MemoryNodes m;
+            const std::int64_t today = core::day_start(1'791'400'000);
+            const std::int64_t now = today + 10 * 3600;
+            const auto trip = m.create("", "Trip <north>");
+            m.make_task(trip, true);
+            m.set_due(trip, core::day_end(today + 3 * 86400));
+            m.set_tags(trip, {"travel"});
+            m.set_body(trip, "Pack **light** & *early*.\nsecond line\n\n> mind the ferry\n\n```\nif (a < b) go();\n```\n---\n![map](attachments/map.png)\n");
+            const auto tix = m.create(trip, "buy tickets");
+            m.make_task(tix, true);
+            m.set_done(tix, true);
+            const auto bag = m.create(trip, "bag");
+            m.make_task(bag, true);
+            m.set_body(bag, "see [site](https://x.example) #gear\n1. socks\n- hat\n");
+
+            const std::string md = core::export_outline(m, trip, {}, now, true);
+            if (std::getenv("JOT_SHOW_PAPER")) std::cout << md << "\n=====\n";
+            check("paper: the outline for a page has no front matter, the facts under the title",
+                  md.rfind("# Trip <north>\n\n*", 0) == 0 && md.find(" due ") != std::string::npos && md.find("#travel*") != std::string::npos &&
+                  md.find("jot-id") == std::string::npos);
+            check("paper: export_facts says a todo's facts", core::export_facts(m, tix, now).rfind("done", 0) == 0);
+
+            const auto bl = core::paper_blocks(md);
+            auto first = [&](K k) -> const core::PaperBlock* {
+                for (const auto& b : bl) if (b.kind == k) return &b;
+                return nullptr;
+            };
+            const auto* h = first(K::Heading);
+            check("paper: the title is a level-1 heading, escaped",
+                  h && h->level == 1 && h->markup == "Trip &lt;north&gt;");
+            const auto* t = first(K::Text);
+            check("paper: the facts line is italic with its tag", t && t->markup.rfind("<i>project, active", 0) == 0);
+            bool para = false, quote = false, code = false, rule = false, pic = false, done = false,
+                 link = false, num = false, bullet = false, gap2 = false;
+            for (std::size_t i = 0; i < bl.size(); ++i) {
+                const auto& b = bl[i];
+                if (b.kind == K::Text && b.markup == "Pack <b>light</b> &amp; <i>early</i>.\nsecond line") para = true;
+                if (b.kind == K::Quote && b.markup == "mind the ferry") quote = true;
+                if (b.kind == K::Code && b.markup == "if (a &lt; b) go();") code = true;
+                if (b.kind == K::Rule) rule = true;
+                if (b.kind == K::Image && b.target == "attachments/map.png" && b.alt == "map") pic = true;
+                if (b.kind == K::Task && b.checked && b.markup.find("buy tickets") != std::string::npos &&
+                    b.markup.find("strikethrough") != std::string::npos) done = true;
+                if (b.markup.find("underline=\"single\">site</span>") != std::string::npos &&
+                    b.markup.find("https") == std::string::npos && b.indent == 1) link = true;
+                if (b.kind == K::Numbered && b.number == "1." && b.markup == "socks" && b.indent == 1) num = true;
+                if (b.kind == K::Bullet && b.markup == "hat") bullet = true;
+                if (i && b.kind == K::Gap && bl[i - 1].kind == K::Gap) gap2 = true;
+            }
+            check("paper: plain lines are one paragraph, broken where the note breaks; bold, italic, escaped", para);
+            check("paper: a quote, a code block (escaped, marks of nothing), a rule", quote && code && rule);
+            check("paper: a picture is its own block", pic);
+            check("paper: a done todo is a ticked box, struck through", done);
+            check("paper: a link shows its words, not its address; text under a todo is indented", link);
+            check("paper: numbered and bullet lines keep their nesting", num && bullet);
+            check("paper: blank lines are one gap, never two, never first or last",
+                  !gap2 && !bl.empty() && bl.front().kind != K::Gap && bl.back().kind != K::Gap);
+            check("paper: picture paths -- attachments, ./, absolute, file://, not the web, no escaping",
+                  core::paper_image_path("attachments/a.png", "/j/attachments") == "/j/attachments/a.png" &&
+                  core::paper_image_path("./attachments/a.png", "/j/attachments") == "/j/attachments/a.png" &&
+                  core::paper_image_path("/tmp/b.jpg", "/x") == "/tmp/b.jpg" &&
+                  core::paper_image_path("file:///tmp/c.png", "/x") == "/tmp/c.png" &&
+                  core::paper_image_path("https://e.x/a.png", "/x").empty() &&
+                  core::paper_image_path("attachments/../etc", "/x").empty());
+            const auto ep = core::export_plan(m, {trip, bag}, "/nonexistent-jot-dir", ".pdf", {"Mine"});
+            check("export: the plan names files with the format's ending",
+                  ep.files.size() == 2 && ep.files[0].second == "Mine.pdf" && ep.files[1].second == "bag.pdf" &&
+                  ep.file_of.at(tix) == "Mine.pdf");
+        }
+
+        // s077: text and ODT -- the page blocks for formats that are not Pango
+        {
+            using K = core::PaperBlock::Kind;
+            const auto runs = core::paper_runs("a <b>b</b> <span foreground=\"#77767b\" strikethrough=\"true\">d &amp; e</span>"
+                                               "<span font_family=\"monospace\" background=\"#ececec\">c</span>"
+                                               "<span foreground=\"#1a5fb4\" underline=\"single\">l</span>"
+                                               "<span foreground=\"#1a5fb4\">#t</span>");
+            check("runs: plain, bold, done (struck, grey), code, link, tag -- entities undone",
+                  runs.size() == 7 && runs[0].text == "a " && runs[1].look == core::PaperRun::Bold &&
+                  runs[3].text == "d & e" && runs[3].look == (core::PaperRun::Strike | core::PaperRun::Grey) &&
+                  runs[4].look == core::PaperRun::Code && runs[5].look == core::PaperRun::Link &&
+                  runs[6].look == core::PaperRun::Tag);
+            check("runs: the words alone", core::paper_plain("<i>x &lt;y&gt;</i> z") == "x <y> z");
+
+            const std::int64_t now0 = 1'791'400'000;
+            const std::string md =
+                "# Trip\n\n*due Fri*\n\nPack **light**.\nsecond line\n\n> mind\n\n```\n  a  b\n```\n---\n"
+                "![lake](attachments/lake.png)\n![gone](attachments/gone.png)\n\n## Bring\n- boots\n  - socks\n"
+                "1. one\n\n- [x] tickets\n- [ ] bag\n  the kit\n  - [ ] sub\n";
+            const auto bl = core::paper_blocks(md);
+            const std::string tx = core::paper_text(bl);
+            if (std::getenv("JOT_SHOW_TEXT")) std::cout << tx << "\n=====\n";
+            auto has = [&](const std::string& x) { return tx.find(x) != std::string::npos; };
+            check("text: the title underlined with =, a level 2 with -",
+                  tx.rfind("Trip\n====\n\ndue Fri\n\n", 0) == 0 && has("\nBring\n-----\n"));
+            check("text: a paragraph keeps its lines, marks gone", has("\nPack light.\nsecond line\n"));
+            check("text: quote, code four spaces in (its spaces kept), a rule",
+                  has("\n> mind\n") && has("\n      a  b\n") && has("\n* * *\n"));
+            check("text: pictures as words", has("[picture: lake]\n[picture: gone]\n"));
+            check("text: bullets and numbers, nested two spaces a level",
+                  has("• boots\n  • socks\n1. one\n"));
+            check("text: boxes, a todo's text under it, a step nested",
+                  has("☑ tickets\n☐ bag\n  the kit\n  ☐ sub\n") && tx.back() == '\n' &&
+                  tx.find("\n\n\n") == std::string::npos);
+
+            namespace fs = std::filesystem;
+            const fs::path tmp = fs::temp_directory_path() / "jot_selftest_odt";
+            std::error_code ec;
+            fs::remove_all(tmp, ec);
+            fs::create_directories(tmp);
+            { std::ofstream(tmp / "lake.png", std::ios::binary) << "PNGBYTES"; }
+            const core::ImageSize sz = [](const std::string& p, int& w, int& h) {
+                if (p.find("lake.png") == std::string::npos) return false;
+                w = 1600; h = 800;
+                return true;
+            };
+            std::vector<core::ZipEntry> pics;
+            std::vector<std::string> probs;
+            const std::string cx = core::odt_content_xml(bl, tmp.string(), sz, 504, &pics, &probs);
+            if (std::getenv("JOT_SHOW_ODT")) std::cout << cx << "\n=====\n";
+            auto in = [&](const std::string& x) { return cx.find(x) != std::string::npos; };
+            check("odt: headings with outline levels",
+                  in("<text:h text:style-name=\"Heading_20_1\" text:outline-level=\"1\">Trip</text:h>") &&
+                  in("text:outline-level=\"2\">Bring</text:h>"));
+            check("odt: a paragraph's lines break inside it; bold as a style",
+                  in("Pack <text:span text:style-name=\"T1\">light</text:span>.<text:line-break/>second line") &&
+                  in("style:name=\"T1\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\""));
+            check("odt: code keeps its spaces", in("<text:s text:c=\"2\"/>a <text:s text:c=\"1\"/>b"));
+            check("odt: the picture embedded once, fitted to the column; the missing one in words",
+                  pics.size() == 1 && pics[0].name == "Pictures/img1.png" && pics[0].bytes == "PNGBYTES" &&
+                  in("svg:width=\"504.00pt\" svg:height=\"252.00pt\"") && in("[picture: gone]") &&
+                  probs.size() == 1);
+            check("odt: a list nested inside its item",
+                  in("<text:list text:style-name=\"LB\"><text:list-item><text:p text:style-name=\"List_20_Item\">boots"
+                     "</text:p><text:list text:style-name=\"LB\"><text:list-item>"));
+            check("odt: numbers after bullets are a list of their own",
+                  in("</text:list><text:list text:style-name=\"LN\"><text:list-item>"));
+            check("odt: done and open todos, a todo's text and step inside its item",
+                  in("<text:list text:style-name=\"LD\">") &&
+                  in("<text:list text:style-name=\"LT\"><text:list-item><text:p text:style-name=\"List_20_Item\">bag"
+                     "</text:p><text:p text:style-name=\"List_20_Item\">the kit</text:p><text:list "
+                     "text:style-name=\"LT\"><text:list-item>"));
+            {
+                int opens = 0, closes = 0;
+                for (std::size_t i = 0; (i = cx.find("<text:list ", i)) != std::string::npos; ++i) ++opens;
+                for (std::size_t i = 0; (i = cx.find("</text:list>", i)) != std::string::npos; ++i) ++closes;
+                int io = 0, ic = 0;
+                for (std::size_t i = 0; (i = cx.find("<text:list-item>", i)) != std::string::npos; ++i) ++io;
+                for (std::size_t i = 0; (i = cx.find("</text:list-item>", i)) != std::string::npos; ++i) ++ic;
+                check("odt: every list and item that opens, closes", opens == closes && io == ic && opens > 0);
+            }
+            const auto doc = core::odt_document(bl, "Trip & co", tmp.string(), sz, {}, now0);
+            check("odt: a zip, mimetype first and stored, readable as itself",
+                  doc.bytes.rfind("PK\x03\x04", 0) == 0 && doc.bytes.substr(30, 8) == "mimetype" &&
+                  doc.bytes.substr(38, 39) == "application/vnd.oasis.opendocument.text" &&
+                  doc.bytes[8] == 0 && doc.bytes[9] == 0 && doc.bytes.find("Pictures/img1.png") != std::string::npos &&
+                  doc.bytes.find("<dc:title>Trip &amp; co</dc:title>") != std::string::npos);
             fs::remove_all(tmp, ec);
         }
 

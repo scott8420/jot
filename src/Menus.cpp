@@ -10,7 +10,14 @@ Glib::RefPtr<Gio::Menu> note_menu(bool with_view) {
     make->append("New child note", "win.new-child");
     make->append("Import Markdown Files\u2026", "win.import-md");            // s021b
     make->append("Import Markdown Folder\u2026", "win.import-md-folder");    // s021c
-    make->append("Export\u2026", "win.export-notes");                         // s071d
+    // s076: one Export, the format inside it -- markdown first, as before.
+    auto exp = Gio::Menu::create();
+    exp->append("Markdown\u2026", "win.export-notes");                          // s071d
+    exp->append("PDF\u2026", "win.export-pdf");                                 // s076
+    exp->append("Text\u2026", "win.export-text");                               // s077
+    exp->append("ODT (LibreOffice)\u2026", "win.export-odt");                   // s077
+    make->append_submenu("Export", exp);
+    make->append("Print\u2026", "win.print");                                   // s076
     menu->append_section(make);
 
     // A todo IS a note (D2), so its three states are note verbs and live here,

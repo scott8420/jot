@@ -237,10 +237,10 @@ jot's own files are named by number, with the tree and every date in
 `jot.json` -- they are for jot. **Export** is the copy for everything else
 (Obsidian, a text editor, GitHub):
 
-- **Export…** in a note's ⋮ menu (or the tree's right-click) writes the
+- **Export › Markdown…** in a note's ⋮ menu (or the tree's right-click) writes the
   selected notes. One note: a Save dialog, its title as the starting name --
   call it what you like. Several: pick a folder; each is named for its note.
-  **Export All…** in the main menu writes every top-level note into a new
+  **Export All › Markdown…** in the main menu writes every top-level note into a new
   folder you name ("Home export 2026-10-08" to start).
 - Each top-level note is ONE file named for it, shaped like an outline: its
   facts in front matter (`todo`, `due`, `defer`, `flagged`, `estimate`,
@@ -252,6 +252,17 @@ jot's own files are named by number, with the tree and every date in
   become plain words when it was not exported). Pictures and files are
   copied into an `attachments` folder beside, so their links still work.
 - A name already taken in the folder is never overwritten: "Ideas 2.md".
+- **Export › PDF…** and **Export All › PDF…** write the same outline on
+  pages, one PDF per top-level note: headings, boxes, nested lists, quotes,
+  code, pictures in place, the note's name and page number at the foot, on
+  the desktop's paper size (s076).
+- **Export › Text…** writes the outline as plain text (the title underlined,
+  boxes as ☐ / ☑, bullets as •, a picture as `[picture: name]`); **Export ›
+  ODT (LibreOffice)…** writes an OpenDocument file -- real headings, real
+  lists (todos as ☐ / ☑ lists), the pictures inside it. Both in Export All
+  too (s077).
+- **Print…** (Ctrl+P) prints the open note, with what is under it, laid out
+  like the PDF. The print dialog's Print to File makes a PDF too.
 
 ## Help: the guide and the cheat sheet
 

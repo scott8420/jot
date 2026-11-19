@@ -31,6 +31,11 @@
 #include "core/Recents.hpp"
 #include "core/Import.hpp"
 #include "core/Export.hpp"   // s071d
+#include "core/Paper.hpp"    // s076
+#include "Paper.hpp"         // s076
+#include "core/Odt.hpp"      // s077
+#include <gdk-pixbuf/gdk-pixbuf.h>
+#include <fstream>
 #include "core/Search.hpp"   // s071: query_active, for the "?" on Find
 
 #include <gtkmm/filedialog.h>
@@ -1856,48 +1861,58 @@ void Shell::on_import_markdown() {  // handler
 // are inside. Think of an outline of the object." core/Export writes every
 // byte; this picks the notes and the folder, then shows what was made.
 // ─────────────────────────────────────────────────────────────────────────────
-void Shell::on_export_notes() {  // handler: the selected notes, each its own outline file
+void Shell::on_export_notes(ExportAs as) {  // handler: the selected notes, each its own outline file
     if (!m_store) return;
     std::vector<core::NodeId> sel = m_tree->selection();
     if (sel.empty() && m_editor && !m_editor->current().empty()) sel.push_back(m_editor->current());
     const auto roots = core::export_roots(*m_store, sel);
     if (roots.empty()) return;
+    // s077: what the format is called, and its file ending.
+    const char* what = as == ExportAs::Pdf ? " as PDF" : as == ExportAs::Text ? " as Text"
+                     : as == ExportAs::Odt ? " as ODT" : "";
+    const char* ext = as == ExportAs::Pdf ? ".pdf" : as == ExportAs::Text ? ".txt"
+                    : as == ExportAs::Odt ? ".odt" : ".md";
     auto dialog = Gtk::FileDialog::create();
     if (roots.size() == 1) {
         // One note: a Save dialog, its title as the starting name -- yours to
         // change (Scott: "allow a new name and not always use its title").
         const core::Node* n = m_store->find(roots.front());
-        dialog->set_title("Export the Note");
-        dialog->set_initial_name(core::export_file_name(n ? n->title : std::string{}));
-        dialog->save(*this, [this, dialog, roots](Glib::RefPtr<Gio::AsyncResult>& r) {
+        dialog->set_title(std::string("Export the Note") + what);
+        std::string initial = core::export_file_name(n ? n->title : std::string{});
+        initial = initial.substr(0, initial.size() - 3) + ext;   // s076
+        dialog->set_initial_name(initial);
+        dialog->save(*this, [this, dialog, roots, as](Glib::RefPtr<Gio::AsyncResult>& r) {
             Glib::RefPtr<Gio::File> file;
             try { file = dialog->save_finish(r); } catch (const Glib::Error&) { return; }
             if (!file || file->get_path().empty()) return;
             const std::filesystem::path p(file->get_path());
-            export_into(roots, p.parent_path().string(), {p.filename().string()});
+            export_into(roots, p.parent_path().string(), {p.filename().string()}, as);
         });
         return;
     }
     // Several: a folder, each file named for its note ("Name 2.md" if taken).
-    dialog->set_title("Export " + std::to_string(roots.size()) + " Notes To");
-    dialog->select_folder(*this, [this, dialog, roots](Glib::RefPtr<Gio::AsyncResult>& r) {
+    dialog->set_title("Export " + std::to_string(roots.size()) + " Notes" + what + " To");
+    dialog->select_folder(*this, [this, dialog, roots, as](Glib::RefPtr<Gio::AsyncResult>& r) {
         Glib::RefPtr<Gio::File> dir;
         try { dir = dialog->select_folder_finish(r); } catch (const Glib::Error&) { return; }
-        if (dir && !dir->get_path().empty()) export_into(roots, dir->get_path(), {});
+        if (dir && !dir->get_path().empty()) export_into(roots, dir->get_path(), {}, as);
     });
 }
 
-void Shell::on_export_all() {  // handler: every top-level note, into a new folder you name
+void Shell::on_export_all(ExportAs as) {  // handler: every top-level note, into a new folder you name
     if (!m_store) return;
     const auto roots = m_store->children("");
     if (roots.empty()) return;
     const std::string stem = m_project ? core::jots_display_name(m_project->dir()) : std::string("jot");
-    std::string initial = core::export_file_name(stem + " export " + Glib::DateTime::create_now_local().format("%Y-%m-%d").raw());
+    const char* kind = as == ExportAs::Pdf ? " pdf " : as == ExportAs::Text ? " text "
+                     : as == ExportAs::Odt ? " odt " : " export ";
+    std::string initial = core::export_file_name(stem + kind +
+                                                 Glib::DateTime::create_now_local().format("%Y-%m-%d").raw());
     initial.resize(initial.size() - 3);   // a folder, not a .md
     auto dialog = Gtk::FileDialog::create();
     dialog->set_title("Export All -- Name the New Folder");
     dialog->set_initial_name(initial);
-    dialog->save(*this, [this, dialog, roots](Glib::RefPtr<Gio::AsyncResult>& r) {
+    dialog->save(*this, [this, dialog, roots, as](Glib::RefPtr<Gio::AsyncResult>& r) {
         Glib::RefPtr<Gio::File> file;
         try { file = dialog->save_finish(r); } catch (const Glib::Error&) { return; }
         if (!file || file->get_path().empty()) return;
@@ -1908,19 +1923,68 @@ void Shell::on_export_all() {  // handler: every top-level note, into a new fold
         if (std::filesystem::exists(dest, ec) && !std::filesystem::is_empty(dest, ec))
             dest = dest.parent_path() / core::export_free_name(dest.parent_path().string(),
                                                                dest.filename().string());
-        export_into(roots, dest.string(), {});
+        export_into(roots, dest.string(), {}, as);
     });
 }
 
 void Shell::export_into(const std::vector<core::NodeId>& roots, const std::string& dest,
-                        const std::vector<std::string>& names) {  // helper
+                        const std::vector<std::string>& names, ExportAs as) {  // helper
     if (m_editor) lift_typed_tags(m_editor->current());   // what is on screen, as it will be kept
     const core::AttachStore* store = attach_store();
     const auto now = static_cast<std::int64_t>(std::time(nullptr));
-    const core::ExportResult r = core::export_to(*m_store, roots, dest, store ? store->dir : std::string{}, now, names);
+    core::ExportResult r;
+    if (as != ExportAs::Markdown) {
+        // s076 PDF, s077 Text and ODT: each root its own file, built from the
+        // page blocks -- pictures inside (or named), so nothing goes beside.
+        const char* ext = as == ExportAs::Pdf ? ".pdf" : as == ExportAs::Text ? ".txt" : ".odt";
+        std::error_code ec;
+        std::filesystem::create_directories(dest, ec);
+        if (ec) r.problems.push_back("cannot make " + dest + " (" + ec.message() + ")");
+        else {
+            const std::string attach = store ? store->dir : std::string{};
+            const core::ExportPlan plan = core::export_plan(*m_store, roots, dest, ext, names);
+            for (const auto& [id, name] : plan.files) {
+                const core::Node* n = m_store->find(id);
+                const std::string title = n && !n->title.empty() ? n->title : std::string("Untitled");
+                const auto blocks = core::paper_blocks(core::export_outline(*m_store, id, {}, now, true));
+                const std::string path = (std::filesystem::path(dest) / name).string();
+                std::string err;
+                bool ok = false;
+                if (as == ExportAs::Pdf) {
+                    Paper paper(blocks, title, attach);
+                    ok = paper_write_pdf(paper, path, title, err);
+                } else {
+                    std::string bytes;
+                    if (as == ExportAs::Text) bytes = core::paper_text(blocks);
+                    else {
+                        core::OdtPage page;
+                        paper_default_size(page.width_pt, page.height_pt);
+                        const core::ImageSize size = [](const std::string& p, int& w, int& h) {
+                            return gdk_pixbuf_get_file_info(p.c_str(), &w, &h) != nullptr;
+                        };
+                        core::OdtResult od = core::odt_document(blocks, title, attach, size, page, now);
+                        for (auto& pr : od.problems) r.problems.push_back(name + ": " + pr);
+                        bytes = std::move(od.bytes);
+                    }
+                    std::ofstream f(path, std::ios::binary | std::ios::trunc);
+                    ok = f && (f << bytes) && (f.flush(), bool(f));
+                    if (!ok) err = "could not write the file";
+                }
+                if (!ok) {
+                    r.problems.push_back("cannot write " + name + " (" + err + ")");
+                    continue;
+                }
+                r.files.push_back(name);
+            }
+        }
+    } else {
+        r = core::export_to(*m_store, roots, dest, store ? store->dir : std::string{}, now, names);
+    }
     if (auto lg = log::get(log::Area::Io))
-        lg->info("export: {} file(s), {} note(s), {} attachment(s) -> '{}'{}", r.files.size(), r.notes,
-                 r.attachments, dest, r.problems.empty() ? "" : fmt::format(" -- {} problem(s)", r.problems.size()));
+        lg->info("export ({}): {} file(s), {} note(s), {} attachment(s) -> '{}'{}",
+                 as == ExportAs::Pdf ? "pdf" : as == ExportAs::Text ? "text" : as == ExportAs::Odt ? "odt" : "md",
+                 r.files.size(), r.notes, r.attachments, dest,
+                 r.problems.empty() ? "" : fmt::format(" -- {} problem(s)", r.problems.size()));
     if (!r.problems.empty()) {
         std::string detail;
         for (const auto& p : r.problems) detail += p + "\n";
@@ -1932,6 +1996,60 @@ void Shell::export_into(const std::vector<core::NodeId>& roots, const std::strin
     launcher->launch(*this, [launcher](Glib::RefPtr<Gio::AsyncResult>& res) {
         try { launcher->launch_finish(res); } catch (const Glib::Error&) {}
     });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// s076 -- Print. Scott: "print only the open note". The open note as its
+// outline (the notes and todos under it inside it, as Export writes it),
+// laid out by Paper -- the same pages Export as PDF makes. GNOME's dialog
+// picks the printer and also offers Print to File.
+// ─────────────────────────────────────────────────────────────────────────────
+void Shell::on_print() {  // handler: Ctrl+P
+    if (!m_store || !m_editor || m_print_op) return;
+    const core::NodeId id = m_editor->current();
+    const core::Node* n = id.empty() ? nullptr : m_store->find(id);
+    if (!n) return;
+    lift_typed_tags(id);
+    const auto now = static_cast<std::int64_t>(std::time(nullptr));
+    const core::AttachStore* store = attach_store();
+    const std::string title = n->title.empty() ? std::string("Untitled") : n->title;
+    auto paper = std::make_shared<Paper>(core::paper_blocks(core::export_outline(*m_store, id, {}, now, true)),
+                                         title, store ? store->dir : std::string{});
+
+    auto op = Gtk::PrintOperation::create();
+    op->set_job_name(title);
+    op->set_unit(Gtk::Unit::POINTS);
+    op->set_allow_async(true);
+    op->set_embed_page_setup(true);
+    auto settings = m_print_settings ? m_print_settings->copy() : Gtk::PrintSettings::create();
+    // Print to File starts with the note's name, not "output".
+    std::string base = core::export_file_name(title);
+    settings->set(GTK_PRINT_SETTINGS_OUTPUT_BASENAME, base.substr(0, base.size() - 3));
+    op->set_print_settings(settings);
+    if (m_page_setup) op->set_default_page_setup(m_page_setup);
+    Gtk::PrintOperation* raw = op.get();
+    op->signal_begin_print().connect([paper, raw](const Glib::RefPtr<Gtk::PrintContext>& ctx) {
+        paper->paginate(ctx->get_cairo_context(), ctx->get_width(), ctx->get_height(), 36);
+        raw->set_n_pages(std::max(1, paper->pages()));
+        if (auto lg = log::get(log::Area::Io))
+            lg->info("print: {:.0f} x {:.0f} pt, {} page(s)", ctx->get_width(), ctx->get_height(), paper->pages());
+    });
+    op->signal_draw_page().connect([paper](const Glib::RefPtr<Gtk::PrintContext>& ctx, int nr) {
+        paper->draw_page(ctx->get_cairo_context(), nr);
+    });
+    op->signal_done().connect([this, raw](Gtk::PrintOperation::Result res) {
+        if (res == Gtk::PrintOperation::Result::APPLY) m_print_settings = raw->get_print_settings();
+        if (res == Gtk::PrintOperation::Result::ERROR) report_problem("The note did not print", "");
+        // Let go on idle, not inside the operation's own signal.
+        Glib::signal_idle().connect_once([this]() { m_print_op.reset(); });
+    });
+    m_print_op = op;
+    try {
+        op->run(Gtk::PrintOperation::Action::PRINT_DIALOG, *this);   // "done" lets it go, either way
+    } catch (const Glib::Error& e) {
+        report_problem("The note did not print", e.what());
+        m_print_op.reset();
+    }
 }
 
 void Shell::on_import_folder() {  // handler

@@ -18,6 +18,7 @@
 
 #include <gtkmm/applicationwindow.h>
 #include <gtkmm/headerbar.h>
+#include <gtkmm/printoperation.h>   // s076
 #include <giomm/menu.h>
 #include <giomm/simpleaction.h>
 
@@ -253,10 +254,15 @@ private:
     void queue_timeline_refresh();               // category: helper: s059 the timeline follows the model, debounced, only while showing
     void build_view_modes(Gtk::HeaderBar& header);  // category: zone: s034 the three-way view control
     void on_import_markdown();                   // category: handler: s021b Notes -> Import Markdown Files...
-    void on_export_notes();                      // category: handler: s071d the selected notes, each an outline file
-    void on_export_all();                        // category: handler: s071d every top-level note, into a new dated folder
+    // s076: what an export writes -- markdown (s071d), a page (PDF);
+    // s077: plain text, an OpenDocument text file.
+    enum class ExportAs { Markdown, Pdf, Text, Odt };
+    void on_export_notes(ExportAs as = ExportAs::Markdown);  // category: handler: s071d the selected notes, each an outline file
+    void on_export_all(ExportAs as = ExportAs::Markdown);    // category: handler: s071d every top-level note, into a new dated folder
     void export_into(const std::vector<core::NodeId>& roots, const std::string& dest,
-                     const std::vector<std::string>& names);   // category: helper: s071d write, report, show
+                     const std::vector<std::string>& names,
+                     ExportAs as = ExportAs::Markdown);   // category: helper: s071d write, report, show
+    void on_print();                             // category: handler: s076 Ctrl+P -- the open note on paper
     void on_import_folder();                     // category: handler: s021c Notes -> Import Markdown Folder...
     core::NodeId import_file(const std::string& path, const core::NodeId& parent,
                              std::vector<std::string>& failed);  // category: helper: s021c one file -> one note
@@ -636,6 +642,11 @@ private:
     // footer. Built lazily: most sessions never open it.
     std::unique_ptr<PreferencesWindow> m_preferences;
     // s075: the rsync in flight (0 = none) and the last thing that went wrong.
+    // s076: Print -- the operation while its dialog is up, and the printer
+    // and page you chose last time (this run only).
+    Glib::RefPtr<Gtk::PrintOperation> m_print_op;
+    Glib::RefPtr<Gtk::PrintSettings>  m_print_settings;
+    Glib::RefPtr<Gtk::PageSetup>      m_page_setup;
     int         m_backup_pid = 0;
     std::string m_backup_problem;
     std::unique_ptr<Gtk::Window> m_restore_win;

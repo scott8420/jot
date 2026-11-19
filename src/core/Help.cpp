@@ -522,9 +522,15 @@ const std::vector<HelpTopic>& help_topics() {
              "- **Export** takes them out as markdown anyone can read — Obsidian, a text "
              "editor, GitHub. Each top-level note is one file named for it: its facts at "
              "the top, the notes under it as headings, its todos as boxes with their "
-             "dates on the line, like an outline. **Export…** in a note's menu does the "
+             "dates on the line, like an outline. **Export** in a note's menu does the "
              "selected notes (one note: you name the file, its title to start); "
-             "**Export All…** in the main menu does everything, into a new folder you name.",
+             "**Export All…** in the main menu does everything, into a new folder you name. "
+             "Both offer **Markdown**, **PDF**, **Text** or **ODT**: the PDF is the "
+             "same outline on pages, pictures in place; Text is the words alone, boxes as "
+             "☐ / ☑; ODT opens in LibreOffice with real headings, lists and the pictures "
+             "inside.",
+             "- **Print** (Ctrl+P) prints the open note, with what is under it, laid out "
+             "like the PDF. The print dialog's Print to File makes a PDF as well.",
              "jot's own files are for jot — named by number, the tree kept in `jot.json`. "
              "Export is the copy for everything else.",
              "jot saves as you go; Ctrl+S only makes it this instant.",
@@ -537,7 +543,8 @@ const std::vector<HelpTopic>& help_topics() {
              "Preferences › Backups. (They need rsync.)",
          },
          {{"Open a jots folder", "win.open-jots"}, {"Import markdown", "win.import-md"},
-          {"Export all", "win.export-all"}, {"Back up now", "win.backup-now"}},
+          {"Export all", "win.export-all"}, {"Print this note", "win.print"},
+          {"Back up now", "win.backup-now"}},
          "jots folder",
          {"notes", "undo"}},
 

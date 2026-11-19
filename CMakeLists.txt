@@ -128,6 +128,8 @@ add_library(jot_core STATIC
     src/core/Routine.cpp     # s057 (J3): a repeating todo's record
     src/core/Feeders.cpp     # s058 (J4): the small repeating steps that feed a goal
     src/core/Glance.cpp      # s066: the day on one card -- text, html, ics, mailto
+    src/core/Paper.cpp       # s076: the outline as page blocks -- print, PDF; s077 text
+    src/core/Odt.cpp         # s077: the blocks as an .odt -- written by jot, a stored zip
     src/core/Export.cpp      # s071d: notes out as markdown -- one outline file per top-level note
     src/core/Backup.cpp      # s075: daily rsync snapshots -- naming, pruning, when
     src/core/Graph.cpp       # s071f: the graph view -- bubbles, lines, groups, a force layout
@@ -154,6 +156,9 @@ add_library(jot_core STATIC
     src/core/Hotkey.cpp
 )
 target_include_directories(jot_core PUBLIC include)
+# s076: libstdc++'s cheap checks on, as Fedora's own flags have them. Without
+# them a path walked past its end passed here and aborted on Scott's install.
+target_compile_definitions(jot_core PUBLIC _GLIBCXX_ASSERTIONS)
 # Vendored nlohmann/json (header-only, MIT), PRIVATE -- an implementation detail
 # of the pump, no consumer inherits the include (CANON: surprise-free build).
 target_include_directories(jot_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
@@ -244,6 +249,7 @@ add_executable(jot
     src/PerspectiveDialog.cpp
     src/Shell_zones.cpp
     src/Shell_bindings.cpp
+    src/Paper.cpp            # s076: pages for print and PDF -- Pango on Cairo
     src/Shell_backup.cpp     # s075: backups -- rsync snapshots, restore
     src/Shell_handlers.cpp
     src/Shell_helpers.cpp

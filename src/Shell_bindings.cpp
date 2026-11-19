@@ -64,8 +64,15 @@ void Shell::bind_actions() {  // bindings: actions + recents group + model callb
     add_action("quit",          sigc::mem_fun(*this, &Shell::request_quit));
     add_action("import-md",     sigc::mem_fun(*this, &Shell::on_import_markdown));   // s021b
     add_action("import-md-folder", sigc::mem_fun(*this, &Shell::on_import_folder));  // s021c
-    add_action("export-notes",  sigc::mem_fun(*this, &Shell::on_export_notes));   // s071d
-    add_action("export-all",    sigc::mem_fun(*this, &Shell::on_export_all));     // s071d
+    add_action("export-notes",  [this]() { on_export_notes(ExportAs::Markdown); });   // s071d
+    add_action("export-all",    [this]() { on_export_all(ExportAs::Markdown); });     // s071d
+    add_action("export-pdf",    [this]() { on_export_notes(ExportAs::Pdf); });        // s076
+    add_action("export-all-pdf", [this]() { on_export_all(ExportAs::Pdf); });         // s076
+    add_action("export-text",   [this]() { on_export_notes(ExportAs::Text); });       // s077
+    add_action("export-odt",    [this]() { on_export_notes(ExportAs::Odt); });        // s077
+    add_action("export-all-text", [this]() { on_export_all(ExportAs::Text); });       // s077
+    add_action("export-all-odt",  [this]() { on_export_all(ExportAs::Odt); });        // s077
+    add_action("print",         sigc::mem_fun(*this, &Shell::on_print));              // s076
     add_action("copy-link",     [this]() { on_copy_link(m_editor->current()); });
     // Capture has no handler of its own: the accel and the menu item both mean
     // "put the cursor in the box", and Enter in the box is what captures.

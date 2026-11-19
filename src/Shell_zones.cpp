@@ -567,7 +567,13 @@ Glib::RefPtr<Gio::Menu> Shell::build_menu() {  // zone: hamburger model
     auto imp = Gio::Menu::create();
     imp->append("Import Markdown Files\u2026", "win.import-md");
     imp->append("Import Markdown Folder\u2026", "win.import-md-folder");
-    imp->append("Export All\u2026", "win.export-all");   // s071d
+    auto exp_all = Gio::Menu::create();                     // s076: the format inside
+    exp_all->append("Markdown\u2026", "win.export-all");    // s071d
+    exp_all->append("PDF\u2026", "win.export-all-pdf");     // s076
+    exp_all->append("Text\u2026", "win.export-all-text");   // s077
+    exp_all->append("ODT (LibreOffice)\u2026", "win.export-all-odt");   // s077
+    imp->append_submenu("Export All", exp_all);
+    imp->append("Print\u2026", "win.print");                // s076
     file->append_section(imp);
     menu->append_section(file);
 
