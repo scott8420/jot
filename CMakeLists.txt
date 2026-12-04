@@ -72,6 +72,8 @@ add_library(jot_core STATIC
     # the spool file is the ONLY copy of what the user typed until a drain
     # succeeds, so a parse that quietly returns nothing would be a lost note.
     src/core/Pending.cpp
+    # s078b: a picture stored in the note text itself (data:image/...;base64,...).
+    src/core/DataUri.cpp
     # Enclosures (s016b): what a note carries -- naming, ingest, the list
     # DERIVED from the body's references, and the carry into a jots folder on
     # adopt. Under the selftest because a lost image is found only by looking.
@@ -249,6 +251,7 @@ add_executable(jot
     src/PerspectiveDialog.cpp
     src/Shell_zones.cpp
     src/Shell_bindings.cpp
+    src/DataImage.cpp        # s078b: data: URI pictures through gdk-pixbuf
     src/Paper.cpp            # s076: pages for print and PDF -- Pango on Cairo
     src/Shell_backup.cpp     # s075: backups -- rsync snapshots, restore
     src/Shell_handlers.cpp

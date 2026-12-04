@@ -31,6 +31,7 @@
 #include "core/Hotkey.hpp"
 #include "core/Enclosures.hpp"
 #include "core/Pending.hpp"
+#include "core/DataUri.hpp"   // s078b
 #include "core/Projection.hpp"
 #include "core/Tasks.hpp"
 #include "core/TextMap.hpp"
@@ -7251,6 +7252,31 @@ int main() {
               core::on_close(Lifecycle{false, false, true, true}) == OnClose::Exit);
         check("quit: answered and forced goes straight out",
               core::on_quit(Lifecycle{false, false, true, true}) == OnQuit::Exit);
+    }
+
+    // -- DataUri: pictures inside the note text (s078b) ----------------------
+    {
+        core::DataUri d;
+        check("datauri: base64 svg decodes, type kept",
+              core::decode_data_uri("data:image/svg+xml;base64,PHN2Zy8+", d) &&
+              d.mime == "image/svg+xml" && d.bytes == "<svg/>");
+        check("datauri: newlines and spaces inside the base64 are skipped",
+              core::decode_data_uri("data:image/png;base64,PHN2\n Zy8+", d) && d.bytes == "<svg/>");
+        check("datauri: percent-encoded text payload",
+              core::decode_data_uri("data:image/svg+xml,%3Csvg%2F%3E", d) && d.bytes == "<svg/>");
+        check("datauri: case-insensitive prefix, params dropped from the type",
+              core::is_data_uri("  DATA:Image/PNG;charset=x;base64,AAAA") &&
+              core::decode_data_uri("DATA:Image/PNG;charset=x;base64,AAAA", d) && d.mime == "image/png");
+        check("datauri: a file name is not one", !core::is_data_uri("lake.png") &&
+              !core::decode_data_uri("lake.png", d));
+        check("datauri: no comma, or garbage base64, does not decode",
+              !core::decode_data_uri("data:image/png;base64", d) &&
+              !core::decode_data_uri("data:image/png;base64,***", d));
+        // Every byte value survives -- a picture is binary.
+        check("datauri: binary round-trip (00 FF 10)",
+              core::decode_data_uri("data:;base64,AP8Q", d) && d.bytes == std::string("\x00\xff\x10", 3));
+        check("datauri: extensions", core::data_uri_ext("image/jpeg") == ".jpg" &&
+              core::data_uri_ext("image/svg+xml") == ".svg" && core::data_uri_ext("text/plain").empty());
     }
 
     // -- Pending: the cold-capture spool -------------------------------------

@@ -35,6 +35,8 @@
 #include "Paper.hpp"         // s076
 #include "core/Odt.hpp"      // s077
 #include <gdk-pixbuf/gdk-pixbuf.h>
+#include "core/DataUri.hpp"   // s078b
+#include "DataImage.hpp"       // s078b
 #include <fstream>
 #include "core/Search.hpp"   // s071: query_active, for the "?" on Find
 
@@ -1960,6 +1962,13 @@ void Shell::export_into(const std::vector<core::NodeId>& roots, const std::strin
                         core::OdtPage page;
                         paper_default_size(page.width_pt, page.height_pt);
                         const core::ImageSize size = [](const std::string& p, int& w, int& h) {
+                            if (core::is_data_uri(p)) {          // s078b: stored in the text
+                                auto pb = pixbuf_from_data_uri(p);
+                                if (!pb) return false;
+                                w = pb->get_width();
+                                h = pb->get_height();
+                                return true;
+                            }
                             return gdk_pixbuf_get_file_info(p.c_str(), &w, &h) != nullptr;
                         };
                         core::OdtResult od = core::odt_document(blocks, title, attach, size, page, now);

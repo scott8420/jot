@@ -5,6 +5,8 @@
 #include "Log.hpp"
 
 #include "core/Enclosures.hpp"
+#include "core/DataUri.hpp"   // s078b
+#include "DataImage.hpp"       // s078b
 
 #include <gdkmm/clipboard.h>
 #include <gdkmm/device.h>
@@ -809,6 +811,18 @@ void EditorPane::apply_live() {
 }
 
 Glib::RefPtr<Gdk::Texture> EditorPane::texture_for(const std::string& target) {
+    // s078b: a picture stored in the text itself. Cached by a hash of the
+    // whole URI (it can be 100 KB -- not a key to keep twice), and a failure
+    // IS cached: unlike a file, a data URI cannot turn up later unchanged.
+    if (core::is_data_uri(target)) {
+        const std::string key = "data#" + std::to_string(std::hash<std::string>{}(target)) + "#" +
+                                std::to_string(target.size());
+        if (auto it = m_tex_cache.find(key); it != m_tex_cache.end()) return it->second;
+        Glib::RefPtr<Gdk::Texture> tex;
+        if (auto pb = pixbuf_from_data_uri(target)) tex = Gdk::Texture::create_for_pixbuf(pb);
+        m_tex_cache[key] = tex;
+        return tex;
+    }
     const std::string path = m_resolve ? m_resolve(target) : std::string{};
     if (path.empty()) return {};
     if (auto it = m_tex_cache.find(path); it != m_tex_cache.end()) return it->second;

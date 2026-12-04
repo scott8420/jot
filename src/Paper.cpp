@@ -1,4 +1,6 @@
 #include "Paper.hpp"
+#include "core/DataUri.hpp"   // s078b
+#include "DataImage.hpp"       // s078b
 
 #include <cairo-pdf.h>
 #include <cairomm/surface.h>
@@ -182,7 +184,9 @@ void Paper::paginate(const Cairo::RefPtr<Cairo::Context>& cr, double w, double h
             case K::Image: {
                 const std::string path = core::paper_image_path(b.target, m_attach);
                 Glib::RefPtr<Gdk::Pixbuf> pb;
-                if (!path.empty()) {
+                if (core::is_data_uri(b.target)) {
+                    pb = pixbuf_from_data_uri(b.target);   // s078b: stored in the text
+                } else if (!path.empty()) {
                     try { pb = Gdk::Pixbuf::create_from_file(path); } catch (const Glib::Error&) {}
                 }
                 if (!pb) {   // what it was, in words, where the picture would be

@@ -1,4 +1,5 @@
 #include "core/Odt.hpp"
+#include "core/DataUri.hpp"   // s078b
 
 #include <algorithm>
 #include <array>
@@ -150,10 +151,17 @@ std::string odt_content_xml(const std::vector<PaperBlock>& blocks, const std::st
     };
 
     auto picture = [&](const PaperBlock& p, double col) -> std::string {
-        const std::string path = paper_image_path(p.target, attach_dir);
+        // s078b: a picture stored in the text is its own bytes; the size
+        // callback is handed the data URI itself and knows what to do with it.
+        const bool inline_pic = is_data_uri(p.target);
+        const std::string path = inline_pic ? p.target : paper_image_path(p.target, attach_dir);
         int w = 0, h = 0;
         std::string bytes;
-        if (!path.empty() && size && size(path, w, h) && w > 0 && h > 0) {
+        if (inline_pic) {
+            DataUri d;
+            if (size && decode_data_uri(p.target, d) && size(p.target, w, h) && w > 0 && h > 0)
+                bytes = std::move(d.bytes);
+        } else if (!path.empty() && size && size(path, w, h) && w > 0 && h > 0) {
             std::ifstream f(path, std::ios::binary);
             std::ostringstream ss;
             if (f) ss << f.rdbuf();
@@ -167,9 +175,16 @@ std::string odt_content_xml(const std::vector<PaperBlock>& blocks, const std::st
         }
         auto it = pic_name.find(path);
         if (it == pic_name.end()) {
-            const auto dot = path.rfind('.');
-            std::string ext = dot == std::string::npos ? "" : path.substr(dot);
-            if (ext.find('/') != std::string::npos) ext.clear();
+            std::string ext;
+            if (inline_pic) {
+                DataUri d;
+                decode_data_uri(p.target, d);
+                ext = data_uri_ext(d.mime);
+            } else {
+                const auto dot = path.rfind('.');
+                ext = dot == std::string::npos ? "" : path.substr(dot);
+                if (ext.find('/') != std::string::npos) ext.clear();
+            }
             const std::string name = "Pictures/img" + std::to_string(pic_name.size() + 1) + ext;
             it = pic_name.emplace(path, name).first;
             if (pictures) pictures->push_back({name, std::move(bytes)});
