@@ -101,6 +101,10 @@ const std::vector<HelpTopic>& help_topics() {
              "line. `./install.sh` puts it in with the rest of jot.",
              "- **The command line**: `jot --capture \"ring the vet\"`. With jot closed, "
              "the thought is kept and filed the next time jot opens.",
+             "Anything waiting like that sits in the **pending folder** "
+             "(`~/.local/share/jot/pending`). jot files it as soon as it arrives; if one "
+             "seems slow, the ⟳ button beside the capture line (or main menu › **Sync "
+             "Pending Captures**) files it now.",
              "Words with a # become tags as they arrive: \"ring the vet #pets\" files "
              "**ring the vet**, tagged pets.",
              "The tile and the command line also add to a named note. "
@@ -108,7 +112,7 @@ const std::vector<HelpTopic>& help_topics() {
              "need be); `jot Groceries -a check the pantry` adds a line of text.",
              "Do not sort while you capture. That is what the Inbox is for.",
          },
-         {{"Go to the capture line", "win.capture"}},
+         {{"Go to the capture line", "win.capture"}, {"Sync pending captures", "win.sync-pending"}},
          "capture",
          {"inbox", "outside"}},
 

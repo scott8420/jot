@@ -72,6 +72,10 @@ const std::vector<CheatLine>& cheat_sheet() {
          "Set it in Preferences › Capture › Global capture shortcut."},
         {"Capture", "", "jot --capture \"text\"", "Capture from a terminal or a script",
          "With jot closed it is kept and filed the next time jot opens. #words become tags."},
+        {"Capture", "win.sync-pending", "Main menu \u203a Sync Pending Captures",
+         "File captures waiting in the pending folder now",
+         "jot files them by itself as they arrive; this is the nudge if one seems slow. "
+         "Also the \u27f3 button beside the capture line."},   // s078
         {"Capture", "", "Jot tile", "Capture from GNOME's quick settings panel",
          "The › on the Jot tile opens a line: a thought, or Groceries -l milk eggs, or "
          "Groceries -a words -- as on the command line; #words become tags. What can I type? folds out under it. "

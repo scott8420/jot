@@ -62,6 +62,16 @@ void Shell::build_shell() {  // zone: window + header + paned body
 
     build_capture_bar(*header);
 
+    // s078: beside the capture line -- file what is waiting in the pending
+    // folder now. jot watches that folder itself; this is the nudge.
+    {
+        auto* s = Gtk::make_managed<widgets::Button>(widgets::unregistered, "shell.sync_pending_button");
+        s->set_icon_name("view-refresh-symbolic");
+        s->set_tooltip_text("Sync pending captures: file what is waiting in the pending folder");
+        s->set_action_name("win.sync-pending");
+        header->pack_start(*s);
+    }
+
     m_menu_button.set_icon_name("open-menu-symbolic");
     m_menu_button.set_tooltip_text("Main menu");
     m_menu_button.set_menu_model(build_menu());
@@ -598,6 +608,10 @@ Glib::RefPtr<Gio::Menu> Shell::build_menu() {  // zone: hamburger model
     backup->append("Back Up Now", "win.backup-now");
     backup->append("Restore from Backup\u2026", "win.backup-restore");
     menu->append_section(backup);
+    // s078: captures that went to the spool (~/.local/share/jot/pending).
+    auto spool = Gio::Menu::create();
+    spool->append("Sync Pending Captures", "win.sync-pending");
+    menu->append_section(spool);
 
     // The two left-pane views as radio items on the one stateful action the tab
     // buttons use, and the two pane toggles as check items. F9 / F10 are the

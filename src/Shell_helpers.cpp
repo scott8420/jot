@@ -29,7 +29,9 @@
 #include "core/Pending.hpp"
 #include "core/Recents.hpp"
 
+#include <giomm/file.h>       // s078: the pending watcher
 #include <giomm/notification.h>
+#include <filesystem>
 #include <giomm/themedicon.h>
 #include <glibmm/main.h>
 
@@ -1208,15 +1210,15 @@ std::string Shell::pending_dir() const {  // helper: XDG path for the capture sp
 // a thought. A duplicate is an annoyance; a lost capture is the one failure a
 // capture spool does not get to have.
 // ─────────────────────────────────────────────────────────────────────────────
-void Shell::drain_pending() {  // helper: file what was captured while jot was closed
-    if (!m_store || !m_project) return;
+std::size_t Shell::drain_pending() {  // helper: file what is waiting in the capture spool
+    if (!m_store || !m_project) return 0;
 
     const auto waiting = core::read_pending(pending_dir());
-    if (waiting.empty()) return;
+    if (waiting.empty()) return 0;
 
     std::vector<core::Pending> filed;
     filed.reserve(waiting.size());
-    core::Gesture step(m_undo, "Captures taken while jot was closed");   // s046b: one Ctrl+Z
+    core::Gesture step(m_undo, "Pending captures");   // s046b: one Ctrl+Z
     for (const auto& p : waiting) {
         if (p.text.empty()) { core::remove_pending(p); continue; }   // nothing was said
         if (!p.append.empty()) {
@@ -1245,7 +1247,7 @@ void Shell::drain_pending() {  // helper: file what was captured while jot was c
         if (core::capture(m_undo, p.text).empty()) continue;        // keep the file
         filed.push_back(p);
     }
-    if (filed.empty()) return;
+    if (filed.empty()) return 0;
 
     m_project->flush();                       // on disk BEFORE the only other copy goes
     std::size_t removed = 0;
@@ -1265,11 +1267,86 @@ void Shell::drain_pending() {  // helper: file what was captured while jot was c
     m_capture_tell = true;
     m_capture.set_placeholder_text(
         filed.size() == 1
-            ? "Filed 1 note captured while jot was closed"
-            : fmt::format("Filed {} notes captured while jot was closed", filed.size()));
+            ? "Filed 1 pending capture"
+            : fmt::format("Filed {} pending captures", filed.size()));
 
     refresh_tasks(true);
     queue_tree_rebuild();
+    return filed.size();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// watch_pending -- s078. The spool, filed as it fills.
+//
+// Until s078 the spool drained only at the three moments a folder appears
+// (launch, Open, the Save that homes the scratch buffer). A capture that went
+// to the spool while jot was ALREADY running -- the bus forward failing or
+// racing a start -- sat there until the next of those. Scott: "Jot has a delay
+// sometimes in syncing to the [pending] folder."
+//
+// So: a directory monitor, and a short debounce so a burst of captures (a
+// --list, a script) is one drain. Only arrivals arm it -- the drain's own
+// deletes come back as DELETED and are ignored, so it cannot feed itself.
+// write_pending writes `x.md.part` then renames it, which with WATCH_MOVES is a
+// RENAMED event; read_pending skips `.part`, so an early tick costs nothing.
+// With no folder open drain_pending does nothing and the files keep waiting --
+// the load-bearing rule there is unchanged.
+// ─────────────────────────────────────────────────────────────────────────────
+void Shell::watch_pending() {  // helper: s078 file spooled captures as they arrive
+    if (m_pending_monitor) return;
+    const std::string dir = pending_dir();
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);   // a monitor needs something to watch
+    try {
+        m_pending_monitor = Gio::File::create_for_path(dir)
+                                ->monitor_directory(Gio::FileMonitorFlags::WATCH_MOVES);
+    } catch (const Glib::Error& e) {
+        if (auto lg = log::get(log::Area::Io))
+            lg->warn("pending: cannot watch '{}' ({}); Sync Pending Captures still works", dir, e.what());
+        return;
+    }
+    m_pending_monitor->signal_changed().connect(
+        [this](const Glib::RefPtr<Gio::File>&, const Glib::RefPtr<Gio::File>&,
+               Gio::FileMonitor::Event ev) {
+            using E = Gio::FileMonitor::Event;
+            if (ev != E::CREATED && ev != E::CHANGES_DONE_HINT &&
+                ev != E::RENAMED && ev != E::MOVED_IN) return;
+            m_pending_timer.disconnect();
+            m_pending_timer = Glib::signal_timeout().connect([this]() {
+                const auto n = drain_pending();
+                if (auto lg = log::get(log::Area::Io))
+                    lg->debug("pending: watcher drained {}", n);
+                return false;
+            }, 300);
+        });
+    if (auto lg = log::get(log::Area::Io)) lg->info("pending: watching '{}'", dir);
+}
+
+// on_sync_pending -- s078. Main menu › Sync Pending Captures, and the header
+// button beside the capture line. Always says something, in the capture line's
+// placeholder like every other capture tell: a button that might do nothing
+// visible is one you cannot trust.
+void Shell::on_sync_pending() {  // handler: drain the spool now
+    const auto say = [this](const std::string& what) {
+        m_capture_tell = true;
+        m_capture.set_placeholder_text(what);
+    };
+    const auto waiting_now = [this]() { return core::read_pending(pending_dir()).size(); };
+
+    if (!m_store || !m_project) {
+        const auto w = waiting_now();
+        say(w == 0 ? std::string("Nothing pending")
+                   : fmt::format("Open a jots folder to file {} pending capture{}", w, w == 1 ? "" : "s"));
+        return;
+    }
+    const auto filed = drain_pending();               // sets its own tell when it files
+    const auto left  = waiting_now();
+    if (auto lg = log::get(log::Area::Io))
+        lg->info("pending: sync filed {}, {} left", filed, left);
+    if (filed == 0)
+        say(left == 0 ? std::string("Nothing pending")
+                      : fmt::format("{} pending capture{} could not be filed -- see the log",
+                                    left, left == 1 ? "" : "s"));
 }
 
 // `jot --capture` with nothing to capture, and the Ctrl+Shift+Enter accel. The

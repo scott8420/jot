@@ -80,7 +80,10 @@ Shell::Shell()
     m_graph = std::make_unique<GraphPane>("shell.graph");             // s071f
 }
 
-Shell::~Shell() = default;
+Shell::~Shell() {
+    m_pending_timer.disconnect();                        // s078: the lambda holds `this`
+    if (m_pending_monitor) m_pending_monitor->cancel();
+}
 
 // The ordered pass Scott's Controller/MainWindow shape names: construct the
 // shell, bind actions + the model callback, load state, paint. Each step is one
@@ -205,6 +208,7 @@ void Shell::build_ui() {
     // tree that comes up rather than rows that appear a frame later. Does
     // nothing at all unless a jots folder is open -- see drain_pending.
     drain_pending();
+    watch_pending();   // s078: and from now on, as they arrive
     // s062: #tags still in note text -- offer to move them, once the window is up.
     Glib::signal_timeout().connect_once([this]() { offer_tag_move(); }, 600);
 

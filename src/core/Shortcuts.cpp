@@ -159,6 +159,8 @@ const std::vector<ShortcutSpec>& shortcut_defaults() {
         // ── Notes ─────────────────────────────────────────────────────────────
         {"Notes", "win.capture",        {"<Ctrl><Shift>Return"}, "",
          "Jump to the capture line in the header"},
+        {"Notes", "win.sync-pending",   {}, "",
+         "File captures waiting in the pending folder now"},                // s078
         {"Notes", "win.new-note",       {"<Ctrl>n"}, "", "New note at the top level"},
         {"Notes", "win.copy-link",      {"<Ctrl><Shift>c"}, "",
          "Copy a link to this note, ready to paste into another"},

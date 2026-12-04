@@ -19,6 +19,7 @@
 #include <gtkmm/applicationwindow.h>
 #include <gtkmm/headerbar.h>
 #include <gtkmm/printoperation.h>   // s076
+#include <giomm/filemonitor.h>
 #include <giomm/menu.h>
 #include <giomm/simpleaction.h>
 
@@ -321,7 +322,9 @@ private:
     void place_enclosures(const std::vector<std::pair<std::string, std::string>>& added,
                           int offset);           // category: helper: record metadata, write the references in
     std::string pending_dir() const;             // category: helper: the XDG path for the capture spool
-    void drain_pending();                        // category: helper: file what was captured while jot was closed
+    std::size_t drain_pending();                 // category: helper: file what is waiting in the capture spool; returns how many
+    void watch_pending();                        // category: helper: s078 file spooled captures as they arrive
+    void on_sync_pending();                      // category: handler: s078 Sync Pending Captures -- drain the spool now
     void apply_layout_state();                   // category: helper: ONE writer for both panes' visibility
     void queue_drawer_refresh();                 // category: helper: coalesce index + drawer to one idle
     void queue_tree_rebuild();                   // category: helper: rebuild the tree on an idle, never inside a gesture
@@ -369,6 +372,10 @@ private:
     // the next keystroke can put it back. A confirmation that never clears is
     // a label; one that clears on a timer is a race with how fast you type.
     bool m_capture_tell = false;
+    // s078: the spool's watcher, and its short debounce (a burst of captures
+    // costs one drain).
+    Glib::RefPtr<Gio::FileMonitor> m_pending_monitor;
+    sigc::connection               m_pending_timer;
 
     // The header TITLE is a menu button (GNOME's own idiom -- Text Editor,
     // Builder). s004 put path.filename() here, which for the default default
